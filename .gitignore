@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Local runtime data
+data/
+*.db
+*.db-shm
+*.db-wal
+targets.yaml
+
+# Docker & CI artifacts
+sbom*.json
+*.tar
+.DS_Store

@@ -1,0 +1,163 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Immutable image tag to deploy or rollback to (e.g. sha-a1b2c3d or v0.1.0; never 'latest')"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: cd-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: "Deploy to production LXC (with smoke test & auto-rollback)"
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Resolve target immutable tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET_TAG="${{ inputs.image_tag }}"
+          else
+            SHORT_SHA=$(echo "${{ github.event.workflow_run.head_sha }}" | cut -c1-7)
+            TARGET_TAG="sha-${SHORT_SHA}"
+          fi
+          if [ -z "$TARGET_TAG" ] || [ "$TARGET_TAG" = "latest" ]; then
+            echo "::error::Invalid or mutable tag '$TARGET_TAG'. Only immutable tags are allowed in production."
+            exit 1
+          fi
+          echo "target_tag=${TARGET_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Add target host key to known_hosts
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          if [ -n "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" ]; then
+            echo "${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}" >> ~/.ssh/known_hosts
+          else
+            ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: "2. Deploy new tag via SSH"
+        id: deploy
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          TARGET_TAG: ${{ steps.tag.outputs.target_tag }}
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GHCR_READ_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$TARGET_TAG" "$GHCR_USERNAME" "$GHCR_TOKEN" << 'EOF'
+          set -euo pipefail
+          NEW_TAG="$1"
+          REG_USER="$2"
+          REG_TOKEN="$3"
+
+          cd /opt/homelab-status
+          if [ ! -f .env ]; then
+            echo "Missing /opt/homelab-status/.env" >&2
+            exit 1
+          fi
+
+          PREV_TAG=$(grep -E '^IMAGE_TAG=' .env | cut -d'=' -f2- || true)
+          echo "$PREV_TAG" > .previous_tag
+
+          echo "$REG_TOKEN" | docker login ghcr.io -u "$REG_USER" --password-stdin
+
+          if grep -qE '^IMAGE_TAG=' .env; then
+            sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=${NEW_TAG}|" .env
+          else
+            echo "IMAGE_TAG=${NEW_TAG}" >> .env
+          fi
+
+          docker compose -f compose.prod.yaml pull app
+          docker compose -f compose.prod.yaml up -d
+          EOF
+
+      - name: "3. Smoke test (/healthz within 30s & no published host ports)"
+        id: smoke
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s << 'EOF'
+          set -euo pipefail
+          cd /opt/homelab-status
+
+          # Verify no host ports are published by app (CA-07)
+          if docker compose -f compose.prod.yaml port app 8000 >/dev/null 2>&1; then
+            echo "CA-07 violation: port 8000 is published on host!" >&2
+            exit 1
+          fi
+
+          for i in $(seq 1 15); do
+            if docker compose -f compose.prod.yaml exec -T app curl -fsS http://localhost:8000/healthz; then
+              echo ""
+              echo "Smoke test passed on attempt ${i}"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          echo "Smoke test failed after 30s" >&2
+          docker compose -f compose.prod.yaml logs --tail 50 app || true
+          exit 1
+          EOF
+
+      - name: "4. Automatic rollback on smoke test failure"
+        if: failure() && steps.deploy.outcome == 'success'
+        env:
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          TARGET_TAG: ${{ steps.tag.outputs.target_tag }}
+        run: |
+          echo "::warning::Deployment of ${TARGET_TAG} failed smoke test; initiating rollback."
+          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s << 'EOF'
+          set -euo pipefail
+          cd /opt/homelab-status
+          if [ ! -s .previous_tag ]; then
+            echo "No previous tag recorded; manual intervention required." >&2
+            exit 1
+          fi
+          PREV_TAG=$(cat .previous_tag)
+          echo "Rolling back IMAGE_TAG to ${PREV_TAG}"
+          sed -i "s|^IMAGE_TAG=.*|IMAGE_TAG=${PREV_TAG}|" .env
+          docker compose -f compose.prod.yaml up -d
+          for i in $(seq 1 15); do
+            if docker compose -f compose.prod.yaml exec -T app curl -fsS http://localhost:8000/healthz; then
+              echo ""
+              echo "Rollback to ${PREV_TAG} succeeded and passed healthcheck."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Rollback healthcheck failed!" >&2
+          exit 1
+          EOF
+          echo "::error::Deployment of ${TARGET_TAG} failed and was rolled back to previous tag."
+          exit 1

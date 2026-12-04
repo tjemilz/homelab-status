@@ -1,0 +1,17 @@
+.git
+.github
+.venv
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+.coverage
+htmlcov
+docs
+deploy
+data
+*.db
+.env
+targets.yaml
+README.md
+app/tests

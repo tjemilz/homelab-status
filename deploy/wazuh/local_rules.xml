@@ -1,0 +1,47 @@
+<!-- Règles Wazuh personnalisées pour homelab-status (WZ-01 à WZ-04) -->
+<!-- À placer dans /var/ossec/etc/rules/local_rules.xml sur le manager Wazuh -->
+
+<group name="homelab_status,">
+
+  <!-- Règle de base : décodage des logs JSON émis par homelab-status -->
+  <rule id="100100" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="event">^.+</field>
+    <description>homelab-status JSON event</description>
+  </rule>
+
+  <!-- WZ-01 : check_failed répété > 3 fois en 5 min pour une même cible -->
+  <rule id="100101" level="8" frequency="4" timeframe="300">
+    <if_matched_sid>100100</if_matched_sid>
+    <field name="event">^check_failed$</field>
+    <same_field>target</same_field>
+    <description>homelab-status: cible $(target) en échec répété (&gt; 3 fois en 5 min)</description>
+    <group>service_availability,</group>
+  </rule>
+
+  <!-- WZ-02 : config_loaded avec targets_count = 0 -->
+  <rule id="100102" level="10">
+    <if_sid>100100</if_sid>
+    <field name="event">^config_loaded$</field>
+    <field name="targets_count">^0$</field>
+    <description>homelab-status: aucune cible configurée (targets_count=0)</description>
+    <group>configuration_error,</group>
+  </rule>
+
+  <!-- WZ-03 : erreurs cloudflared répétées (> 5 en 5 min) -->
+  <rule id="100103" level="7" frequency="6" timeframe="300">
+    <match>cloudflared</match>
+    <regex type="pcre2">(?i)\b(ERR|error|failed|unable to reach)\b</regex>
+    <description>homelab-status: erreurs cloudflared répétées (&gt; 5 en 5 min)</description>
+    <group>tunnel_error,</group>
+  </rule>
+
+  <!-- WZ-04 : redémarrage du conteneur app détecté (rechargement initial au boot) -->
+  <rule id="100104" level="6">
+    <if_sid>100100</if_sid>
+    <field name="event">^config_loaded$</field>
+    <description>homelab-status: démarrage ou rechargement de configuration du conteneur app</description>
+    <group>service_restart,</group>
+  </rule>
+
+</group>

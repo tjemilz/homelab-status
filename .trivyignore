@@ -1,0 +1,2 @@
+# Whitelist Trivy SCA/Image CVEs documentées (format: CVE-YYYY-NNNN).
+# Laisser vide par défaut ; toute exception doit être justifiée avec une date d'expiration.

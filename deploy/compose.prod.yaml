@@ -1,0 +1,60 @@
+services:
+  app:
+    image: "${GHCR_IMAGE:?GHCR_IMAGE must be set}:${IMAGE_TAG:?IMAGE_TAG must be set (never use latest)}"
+    container_name: homelab-status-app
+    # No host ports published (ENF-05 / SEC-01 / CA-07): traffic enters only via cloudflared.
+    environment:
+      TARGETS_FILE: /config/targets.yaml
+      DB_PATH: /data/status.db
+      CHECK_INTERVAL_SECONDS: "${CHECK_INTERVAL_SECONDS:-60}"
+      CHECK_TIMEOUT_SECONDS: "${CHECK_TIMEOUT_SECONDS:-5.0}"
+      RETENTION_DAYS: "${RETENTION_DAYS:-7}"
+    volumes:
+      - ./targets.yaml:/config/targets.yaml:ro
+      - status_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    networks:
+      - status_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.2.1
+    container_name: homelab-status-cloudflared
+    command: tunnel --no-autoupdate run
+    environment:
+      # Pass token via env var rather than CLI args so it does not appear in process lists.
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN must be set}"
+    depends_on:
+      app:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - status_net
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+networks:
+  status_net:
+    driver: bridge
+
+volumes:
+  status_data:

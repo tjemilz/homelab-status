@@ -1,0 +1,28 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: homelab-status-dev
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      TARGETS_FILE: /config/targets.yaml
+      DB_PATH: /data/status.db
+      CHECK_INTERVAL_SECONDS: "${CHECK_INTERVAL_SECONDS:-30}"
+      CHECK_TIMEOUT_SECONDS: "${CHECK_TIMEOUT_SECONDS:-5.0}"
+      RETENTION_DAYS: "${RETENTION_DAYS:-7}"
+    volumes:
+      - ./targets.example.yaml:/config/targets.yaml:ro
+      - status_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  status_data:

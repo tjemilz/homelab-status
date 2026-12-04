@@ -1,0 +1,15 @@
+# Exemple de configuration des cibles surveillées (monter en lecture seule dans /config/targets.yaml)
+# SEC-04: seuls les schémas http:// et https:// avec un hôte non vide sont acceptés.
+
+targets:
+  - name: proxmox
+    url: https://192.168.1.10:8006
+    expected_status: 200
+
+  - name: wazuh-dashboard
+    url: https://192.168.1.20:443
+    expected_status: 200
+
+  - name: self-health
+    url: http://127.0.0.1:8000/healthz
+    expected_status: 200

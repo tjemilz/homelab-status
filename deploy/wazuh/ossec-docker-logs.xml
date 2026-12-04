@@ -1,0 +1,17 @@
+<!-- Extrait à ajouter dans /var/ossec/etc/ossec.conf sur l'agent Wazuh du LXC -->
+<ossec_config>
+  <!-- Collecte des logs JSON Docker du conteneur app -->
+  <localfile>
+    <log_format>json</log_format>
+    <location>/var/lib/docker/containers/*/*-json.log</location>
+    <only-future-events>yes</only-future-events>
+  </localfile>
+
+  <!-- Alternative recommandée si les logs sont redirigés via journald/syslog -->
+  <!--
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>/var/log/syslog</location>
+  </localfile>
+  -->
+</ossec_config>
