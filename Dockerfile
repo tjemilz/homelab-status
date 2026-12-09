@@ -19,7 +19,8 @@ LABEL org.opencontainers.image.title="homelab-status" \
       org.opencontainers.image.description="Lightweight HTTP availability monitor for homelab services" \
       org.opencontainers.image.source="https://github.com/OWNER/homelab-status"
 
-RUN apk add --no-cache curl && \
+RUN apk upgrade --no-cache && \
+    apk add --no-cache curl && \
     addgroup -g 10001 -S appgroup && \
     adduser -u 10001 -S -G appgroup -h /app appuser && \
     mkdir -p /app /data /config && \
