@@ -19,7 +19,8 @@ LABEL org.opencontainers.image.title="homelab-status" \
       org.opencontainers.image.description="Lightweight HTTP availability monitor for homelab services" \
       org.opencontainers.image.source="https://github.com/OWNER/homelab-status"
 
-RUN apk add --no-cache curl && \
+RUN apk upgrade --no-cache && \
+    apk add --no-cache curl && \
     addgroup -g 10001 -S appgroup && \
     adduser -u 10001 -S -G appgroup -h /app appuser && \
     mkdir -p /app /data /config && \
@@ -46,4 +47,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
     CMD curl -fsS http://localhost:8000/healthz || exit 1
 
-CMD ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--no-access-log", "--log-level", "warning"]
+CMD ["uvicorn", "src.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-server-header", "--no-access-log", "--log-level", "warning"]
