@@ -110,9 +110,7 @@ def _render_dashboard_html(payload: dict[str, Any]) -> str:
             f"{item['uptime_24h_pct']:.1f}%" if item["uptime_24h_pct"] is not None else "—"
         )
         error_html = (
-            f'<div class="target-error">{html.escape(item["error"])}</div>'
-            if item["error"]
-            else ""
+            f'<div class="target-error">{html.escape(item["error"])}</div>' if item["error"] else ""
         )
 
         slots_html: list[str] = []
@@ -125,9 +123,7 @@ def _render_dashboard_html(payload: dict[str, Any]) -> str:
                 f"{html.escape(slot['bucket_start'])} | "
                 f"{slot['ok_count']}/{slot['checks_count']} OK{avg_lat}"
             )
-            slots_html.append(
-                f'<span class="slot slot-{slot_status}" title="{tooltip}"></span>'
-            )
+            slots_html.append(f'<span class="slot slot-{slot_status}" title="{tooltip}"></span>')
 
         rows_html.append(
             f"""
@@ -295,6 +291,3 @@ def create_app(
         return JSONResponse(content={"status": "error"}, status_code=503)
 
     return app
-
-
-app = create_app()

@@ -97,9 +97,7 @@ def load_targets(path: Path) -> list[TargetConfig]:
             or not isinstance(expected_raw, int)
             or not (100 <= expected_raw <= 599)
         ):
-            raise ValueError(
-                f"Target '{clean_name}' has invalid expected_status: {expected_raw!r}"
-            )
+            raise ValueError(f"Target '{clean_name}' has invalid expected_status: {expected_raw!r}")
 
         targets.append(TargetConfig(name=clean_name, url=url, expected_status=expected_raw))
 

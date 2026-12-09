@@ -35,7 +35,7 @@ Lancer l'application en local :
 TARGETS_FILE=../deploy/targets.example.yaml \
 DB_PATH=./local-status.db \
 CHECK_INTERVAL_SECONDS=15 \
-uvicorn src.main:app --reload --port 8000
+uvicorn src.main:create_app --factory --reload --port 8000
 ```
 
 ### Docker Compose (local)
